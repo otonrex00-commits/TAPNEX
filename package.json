@@ -23,7 +23,8 @@
     "lucide-react-native": "^0.468.0",
     "react-dom": "19.1.0",
     "react-native-web": "^0.21.0",
-    "@expo/metro-runtime": "~6.1.2"
+    "@expo/metro-runtime": "~6.1.2",
+    "expo-constants": "~18.0.10"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
