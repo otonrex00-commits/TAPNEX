@@ -2,28 +2,41 @@
 
 **One Tap. Money Moves.**
 
-TAPNEX is a Nigeria-first contactless payment experience for person-to-person transfers and merchant payments, designed to expand internationally.
+TAPNEX is a Nigeria-first, two-sided payment ecosystem prototype with connected Personal and Business experiences.
 
-## Product principles
-- QR fallback for broad device compatibility.
-- NFC is a secure handoff/identifier channel, never proof that money moved.
-- Payment authorization and settlement must be handled by a licensed payment partner.
-- Verify payments server-side using signed webhooks, idempotency and reconciliation.
-- Require explicit user approval of recipient and amount before every payment.
-- Never store bank-card secrets or payment credentials on NFC tags.
+## Product experiences
 
-## Initial app foundation
-This repository contains the mobile app shell. The first milestone is a navigable prototype with no live-money movement.
+### TAPNEX Personal
+- Wallet overview (prototype balance only)
+- Send/receive, request money and split-bill product entry points
+- QR and NFC payment initiation concepts
+- TAPNEX ID, payment links, cards and wearable roadmap
+- Activity, receipts, rewards, security and account settings entry points
 
-## Planned architecture
-- Mobile: Expo + React Native + TypeScript
-- Backend/data: Supabase (Postgres, Auth, Edge Functions)
-- Payments: licensed Nigerian payment partner, subject to onboarding and compliance approval
-- NFC: platform-specific implementation after device and platform capability checks
-- QR: initial cross-platform payment handoff
+### TAPNEX Business
+- Merchant workspace and onboarding status
+- QR and NFC payment-point concepts
+- Sales and transaction overview (demo/empty data only)
+- Settlement, refunds, staff, business profile and reports entry points
 
-## Safety boundary
-Demo balances and payment actions are illustrative only. Do not use this app to collect, hold, transmit, or settle real funds until payment-partner, regulatory, security and operational requirements are satisfied.
+The current Expo prototype exposes both experiences through a Personal-to-Business switch so they can be reviewed together. Production packaging can separate them into two store apps while keeping a shared backend.
 
-## Development
-Install dependencies with npm install, then run npx expo start.
+## Technology
+- Expo / React Native / TypeScript
+- Expo Router
+- Supabase Auth and Postgres foundation
+- Supabase Row Level Security for user-owned profile data
+
+## Current status
+- Personal dashboard prototype: implemented
+- Business dashboard prototype: implemented
+- Feature centre and scope roadmap: implemented
+- Initial profiles, merchant profiles and preferences schema: created with RLS
+- Live authentication, payment processing, NFC, QR scanning, merchant settlement and rewards: not yet implemented
+
+See [Product Scope](docs/PRODUCT_SCOPE.md) and [initial database schema](supabase/schema.sql).
+
+## Financial safety
+This repository is not a live wallet or payment processor. It does not hold funds or execute transfers. NFC tags and QR codes may identify a payment recipient or merchant, but are never proof that money has moved. Real payment status must be confirmed server-side with a licensed provider using verified callbacks/webhooks, idempotency and reconciliation.
+
+Never commit Supabase service-role secrets or payment-provider secret keys. Keep privileged credentials in server-side secret storage only.
