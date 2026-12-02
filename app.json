@@ -1,0 +1,7 @@
+{
+  "expo":{"name":"TAPNEX","slug":"tapnex","scheme":"tapnex","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"automatic","newArchEnabled":true,
+    "ios":{"supportsTablet":true,"bundleIdentifier":"com.tapnex.app"},
+    "android":{"package":"com.tapnex.app","adaptiveIcon":{"backgroundColor":"#071A2B"}},
+    "plugins":["expo-router"]
+  }
+}
