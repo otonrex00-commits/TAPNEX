@@ -58,8 +58,9 @@ const screenInfo:Record<Screen,{title:string;subtitle:string;icon:any;items:stri
 function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
  const [mode,setMode]=useState<"login"|"signup">("signup");
  const [stage,setStage]=useState<"form"|"email_code">("form");
- const [name,setName]=useState(""); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [code,setCode]=useState("");
- const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [message,setMessage]=useState("");
+ const [name,setName]=useState(""); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [phone,setPhone]=useState(""); const [code,setCode]=useState("");
+ const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [message,setMessage]=useState(""); const [resendWait,setResendWait]=useState(0);
+ useEffect(()=>{if(resendWait<=0)return;const timer=setTimeout(()=>setResendWait(v=>Math.max(0,v-1)),1000);return()=>clearTimeout(timer);},[resendWait]);
  function resetMode(next:"login"|"signup"){setMode(next);setStage("form");setCode("");setError("");setMessage("");}
  async function submit(){
   setError("");setMessage("");
@@ -69,10 +70,10 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   setBusy(true);
   try{
    if(mode==="signup"){
-    const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:name.trim()}}});
+    const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:name.trim(),phone_number:phone.trim()||null}}});
     if(error)throw error;
-    if(data.session){await supabase.auth.signOut();throw new Error("Email confirmation is currently set to auto-confirm. Enable Confirm email in Supabase Auth and use a 6-digit email OTP template before opening accounts.");}
-    setStage("email_code");setMessage("A 6-digit verification code has been sent to your email. Enter it to continue.");
+    if(data.session){await supabase.auth.signOut();throw new Error("Email confirmation is disabled in Supabase. Turn on Confirm email before allowing new accounts.");}
+    setStage("email_code");setResendWait(60);setMessage("TAPNEX requested your email confirmation. Check your inbox and spam folder. The Confirm signup email template must contain {{ .Token }} to show a six-digit code.");
    }else{
     const {data,error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
     if(error)throw error;
@@ -91,7 +92,7 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
  }
  async function resendEmail(){
   setError("");setMessage("");setBusy(true);
-  try{const {error}=await supabase.auth.resend({type:"signup",email:email.trim().toLowerCase()});if(error)throw error;setMessage("A new email verification code has been requested.");}
+  try{const {error}=await supabase.auth.resend({type:"signup",email:email.trim().toLowerCase()});if(error)throw error;setResendWait(60);setMessage("Supabase accepted the resend request. Check your inbox and spam folder.");}
   catch(e:any){setError(e?.message||"Unable to resend the email code.");}
   finally{setBusy(false);}
  }
@@ -99,15 +100,16 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:52}}><Brand c={c}/><Pressable onPress={onTheme} style={[ui.iconButton,{backgroundColor:c.surface}]}>{theme==="dark"?<Sun color={c.text}/>:<Moon color={c.text}/>}</Pressable></View>
   <View style={[ui.logoMark,{backgroundColor:c.accentSoft}]}><Wallet color={c.accent} size={27}/></View><Text style={[ui.eyebrow,{color:c.accent}]}>YOUR MONEY, CONNECTED</Text>
   <Text style={[ui.authTitle,{color:c.text}]}>{stage==="email_code"?"Verify your email":mode==="signup"?"A smarter way to move money.":"Welcome back."}</Text>
-  <Text style={[ui.body,{color:c.muted,marginBottom:26}]}>{stage==="email_code"?"Enter the one-time code from your inbox to finish creating your account.":mode==="signup"?"Create your TAPNEX account with your email address. You can add and verify your phone number after opening the dashboard.":"Sign in with your email address and password. You can verify your phone number from the dashboard."}</Text>
+  <Text style={[ui.body,{color:c.muted,marginBottom:26}]}>{stage==="email_code"?"Enter the six-digit code from your inbox. If the email contains only a link, the Supabase Confirm signup template still needs the {{ .Token }} variable.":mode==="signup"?"Create your TAPNEX account with your email. Phone is optional now and can be verified after signup.":"Sign in with your email address and password. You can verify your phone number from the dashboard."}</Text>
   {stage==="form"&&<View style={[ui.segment,{backgroundColor:c.surface2}]}>{(["login","signup"] as const).map(v=><Pressable key={v} onPress={()=>resetMode(v)} style={[ui.segmentItem,mode===v&&{backgroundColor:c.surface}]}><Text style={{color:mode===v?c.text:c.muted,fontWeight:"700"}}>{v==="login"?"Log in":"Create account"}</Text></Pressable>)}</View>}
   {stage==="form"&&mode==="signup"&&<Field c={c} label="FULL NAME" value={name} onChange={setName} placeholder="Your full legal name"/>}
+  {stage==="form"&&mode==="signup"&&<Field c={c} label="PHONE NUMBER · OPTIONAL" value={phone} onChange={setPhone} placeholder="+2348012345678" keyboard="phone-pad"/>}
   {stage==="form"&&<Field c={c} label="EMAIL ADDRESS · REQUIRED" value={email} onChange={setEmail} placeholder="you@example.com" keyboard="email-address"/>}
   {stage==="form"&&<Field c={c} label="PASSWORD" value={password} onChange={setPassword} placeholder="At least 8 characters" secure/>}
-  {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy} style={{paddingVertical:12}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Resend email code</Text></Pressable></>}
+  {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy||resendWait>0} style={{paddingVertical:12,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend email code"}</Text></Pressable><Text style={{color:c.muted,fontSize:10,lineHeight:16}}>If no code appears, check Spam/Promotions. A link-only confirmation template will not display a six-digit code.</Text></>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
   <Primary c={c} label={busy?"Please wait":stage==="email_code"?"Verify email code":mode==="signup"?"Create account":"Log in"} onPress={stage==="email_code"?verifyEmail:submit} disabled={busy}/>
-  <Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:22,lineHeight:18}}>Email verification protects account access. Phone verification is strongly recommended and can be completed from your dashboard. Payment services remain in preview until regulated providers are connected.</Text>
+  <Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:22,lineHeight:18}}>Email verification is required. You may add your phone now or verify it later from the dashboard. Payment services remain in preview until regulated providers are connected.</Text>
  </ScrollView></KeyboardAvoidingView>;
 }
 function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Session;c:any;onTheme:()=>void;theme:Theme;onSkip:()=>void}) {
