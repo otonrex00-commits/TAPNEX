@@ -72,6 +72,7 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
    if(mode==="signup"){
     const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:name.trim(),phone_number:phone.trim()||null}}});
     if(error)throw error;
+    if(data.user && data.user.identities?.length===0){setMode("login");setStage("form");setPassword("");setMessage("This email already has a TAPNEX account. Log in with your existing password instead of requesting another signup code.");return;}
     if(data.session){await supabase.auth.signOut();throw new Error("Email confirmation is disabled in Supabase. Turn on Confirm email before allowing new accounts.");}
     setStage("email_code");setResendWait(60);setMessage("TAPNEX requested your email confirmation. Check your inbox and spam folder. The Confirm signup email template must contain {{ .Token }} to show a six-digit code.");
    }else{
