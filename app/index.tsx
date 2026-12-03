@@ -13,7 +13,8 @@ type Mode = "personal" | "business";
 type Screen = "home" | "wallet" | "send" | "receive" | "add" | "withdraw" | "bank" | "nfc" | "qr" | "crypto" | "cards" | "activity" | "security" | "notifications" | "settings" | "profile" | "business" | "request" | "split" | "links" | "rewards" | "support" | "limits" | "language" | "verification" | "currencies" | "account" | "global" | "tiers" | "phone";
 const light = { bg:"#F4F6FB", surface:"#FFFFFF", surface2:"#F0F2F8", text:"#171B2C", muted:"#737B91", line:"#E3E7F0", accent:"#5265E8", accentSoft:"#E9ECFF", accentText:"#FFFFFF", success:"#16856B", warning:"#A46B13", danger:"#C24A59", shadow:"#D9DEEA" };
 const dark = { bg:"#10131D", surface:"#191E2B", surface2:"#22293A", text:"#F4F6FF", muted:"#9BA5BB", line:"#2B3448", accent:"#8290FF", accentSoft:"#293257", accentText:"#10131D", success:"#53C7A6", warning:"#E4B45F", danger:"#FF8794", shadow:"#080A10" };
-const fmt = (v:string) => v;\nasync function callTapnexOtp(payload:any) {
+const fmt = (v:string) => v;
+async function callTapnexOtp(payload:any) {
  const {data,error}=await supabase.functions.invoke("tapnex-otp",{body:payload});
  if(error){
   let detail:any=null;
@@ -96,7 +97,7 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
  }
  async function verifyEmail(){
   setError("");setMessage("");
-  if(!/^\\d{6}$/.test(code.trim())){setError("Enter the 6-digit code sent to your email.");return;}
+  if(!/^\d{6}$/.test(code.trim())){setError("Enter the 6-digit code sent to your email.");return;}
   setBusy(true);
   try{
    await callTapnexOtp({
@@ -127,7 +128,7 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   {stage==="form"&&mode==="signup"&&<CountryPhoneInput c={c} label="PHONE NUMBER · OPTIONAL" value={phone} onChange={setPhone} country={phoneCountry} onCountryChange={setPhoneCountry}/>}
   {stage==="form"&&<Field c={c} label="EMAIL ADDRESS · REQUIRED" value={email} onChange={setEmail} placeholder="you@example.com" keyboard="email-address"/>}
   {stage==="form"&&<Field c={c} label="PASSWORD" value={password} onChange={setPassword} placeholder="At least 8 characters" secure/>}
-  {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy||resendWait>0} style={{paddingVertical:12,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend email code"}</Text></Pressable><Text style={{color:c.muted,fontSize:10,lineHeight:16}}>The code expires after 5 minutes. You can request another code after the resend timer.</Text></>}
+  {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy||resendWait>0} style={{paddingVertical:12,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend email code"}</Text></Pressable><Text style={{color:c.muted,fontSize:10,lineHeight:16}}>The code expires after 5 minutes. You can request another code after the resend timer.</Text></>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
   <Primary c={c} label={busy?"Please wait":stage==="email_code"?"Verify email code":mode==="signup"?"Create account":"Log in"} onPress={stage==="email_code"?verifyEmail:submit} disabled={busy}/>
   <Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:22,lineHeight:18}}>Email verification is required. Phone verification can be completed from your dashboard. Payment services remain in preview until regulated providers are connected.</Text>
@@ -158,7 +159,7 @@ function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Sessi
  }
  async function verifyCode(){
   setError("");setMessage("");
-  if(!/^\\d{6}$/.test(code.trim())){setError("Enter the 6-digit verification code.");return;}
+  if(!/^\d{6}$/.test(code.trim())){setError("Enter the 6-digit verification code.");return;}
   setBusy(true);
   try{
    await callTapnexOtp({action:"verify",channel,purpose:"phone_verification",destination:destination(),code:code.trim(),phone_country:phoneCountry});
@@ -172,7 +173,7 @@ function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Sessi
   <View style={[ui.logoMark,{backgroundColor:c.accentSoft}]}><Smartphone color={c.accent} size={27}/></View><Text style={[ui.eyebrow,{color:c.accent,marginTop:18}]}>SECOND VERIFICATION REQUIRED</Text><Text style={[ui.authTitle,{color:c.text}]}>Verify your phone</Text><Text style={[ui.body,{color:c.muted,marginBottom:24}]}>TAPNEX generates and checks your six-digit code. Choose SMS or WhatsApp for delivery.</Text>
   <CountryPhoneInput c={c} label="PHONE NUMBER" value={phone} onChange={v=>{setPhone(v);setSent(false);setCode("");}} country={phoneCountry} onCountryChange={v=>{setPhoneCountry(v);setSent(false);setCode("");}}/>
   <Text style={[ui.fieldLabel,{color:c.muted,marginTop:3}]}>DELIVERY METHOD</Text><View style={[ui.segment,{backgroundColor:c.surface2}]}>{(["sms","whatsapp"] as const).map(v=><Pressable key={v} onPress={()=>{setChannel(v);setSent(false);setCode("");setError("");setMessage("");}} style={[ui.segmentItem,channel===v&&{backgroundColor:c.surface}]}><Text style={{color:channel===v?c.text:c.muted,fontWeight:"700"}}>{v==="sms"?"SMS":"WhatsApp"}</Text></Pressable>)}</View>
-  {sent&&<Field c={c} label="6-DIGIT VERIFICATION CODE" value={code} onChange={v=>setCode(v.replace(/\\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/>}
+  {sent&&<Field c={c} label="6-DIGIT VERIFICATION CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
   {!sent?<Primary c={c} label={busy?"Sending code…":"Send verification code"} onPress={sendCode} disabled={busy}/>:<><Primary c={c} label={busy?"Verifying…":"Verify phone code"} onPress={verifyCode} disabled={busy}/><Pressable onPress={resendCode} disabled={busy||resendWait>0} style={{paddingVertical:14,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend code"}</Text></Pressable></>}
   <Pressable onPress={onSkip} style={{paddingVertical:16,alignItems:"center"}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Skip for now · Go to dashboard</Text></Pressable><Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:4,lineHeight:18}}>Never share a verification code with anyone. Your code expires in 5 minutes and can only be used once.</Text>
