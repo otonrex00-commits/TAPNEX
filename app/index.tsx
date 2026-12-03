@@ -86,7 +86,7 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   setError("");setMessage("");
   if(!/^\d{6}$/.test(code.trim())){setError("Enter the 6-digit code sent to your email.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:"signup"});if(error)throw error;setMessage("Email verified. Opening your TAPNEX dashboard…");}
+  try{const {error}=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:"email"});if(error)throw error;setMessage("Email verified. Opening your TAPNEX dashboard…");}
   catch(e:any){setError(e?.message||"That email code could not be verified.");}
   finally{setBusy(false);}
  }
