@@ -279,7 +279,7 @@ Deno.serve(async (req: Request) => {
           const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(existing.id, {
             password,
             email_confirm: true,
-            user_metadata: { ...existing.user_metadata, ...userMetadata },
+            user_metadata: { ...existing.user_metadata, full_name: fullName, ...(phoneNumber ? { phone_number: phoneNumber } : {}), ...(phoneCountry ? { phone_country: phoneCountry } : {}) },
           });
           if (!updateError && updated.user) {
             return json({ ok: true, user_id: updated.user.id, email: updated.user.email, recovered_pending_signup: true });
