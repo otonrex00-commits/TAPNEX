@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import CountryPhoneInput from "../components/CountryPhoneInput";
+import { parsePhoneNumberFromString } from "libphonenumber-js";
 import * as ImagePicker from "expo-image-picker";
 import { ArrowDownLeft, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight, Bell, Bitcoin, Building2, Check, ChevronRight, CircleHelp, Clock3, Copy, CreditCard, Fingerprint, Gift, Globe2, History, Home as HomeIcon, KeyRound, Link2, LockKeyhole, LogOut, Mail, Menu, Moon, Nfc, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Sun, UserRound, Users, Wallet, X } from "lucide-react-native";
 import type { Session } from "@supabase/supabase-js";
@@ -58,7 +60,7 @@ const screenInfo:Record<Screen,{title:string;subtitle:string;icon:any;items:stri
 function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
  const [mode,setMode]=useState<"login"|"signup">("signup");
  const [stage,setStage]=useState<"form"|"email_code">("form");
- const [name,setName]=useState(""); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [phone,setPhone]=useState(""); const [code,setCode]=useState("");
+ const [name,setName]=useState(""); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [phone,setPhone]=useState(""); const [phoneCountry,setPhoneCountry]=useState("NG"); const [code,setCode]=useState("");
  const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [message,setMessage]=useState(""); const [resendWait,setResendWait]=useState(0);
  useEffect(()=>{if(resendWait<=0)return;const timer=setTimeout(()=>setResendWait(v=>Math.max(0,v-1)),1000);return()=>clearTimeout(timer);},[resendWait]);
  function resetMode(next:"login"|"signup"){setMode(next);setStage("form");setCode("");setError("");setMessage("");}
@@ -67,10 +69,12 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   if(!email.trim()||!password){setError("Enter your email and password.");return;}
   if(password.length<8){setError("Use at least 8 characters for your password.");return;}
   if(mode==="signup"&&!name.trim()){setError("Enter your full name.");return;}
+  const parsedPhone=phone.trim()?parsePhoneNumberFromString(phone,phoneCountry):undefined;
+  if(mode==="signup"&&phone.trim()&&(!parsedPhone||!parsedPhone.isValid())){setError("Enter a valid phone number for the selected country.");return;}
   setBusy(true);
   try{
    if(mode==="signup"){
-    const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:name.trim(),phone_number:phone.trim()||null}}});
+    const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:name.trim(),phone_number:parsedPhone?.number||null,phone_country:phone.trim()?phoneCountry:null}}});
     if(error)throw error;
     if(data.user && data.user.identities?.length===0){setMode("login");setStage("form");setPassword("");setMessage("This email already has a TAPNEX account. Log in with your existing password instead of requesting another signup code.");return;}
     if(data.session){await supabase.auth.signOut();throw new Error("Email confirmation is disabled in Supabase. Turn on Confirm email before allowing new accounts.");}
@@ -104,7 +108,7 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   <Text style={[ui.body,{color:c.muted,marginBottom:26}]}>{stage==="email_code"?"Enter the six-digit code from your inbox. If the email contains only a link, the Supabase Confirm signup template still needs the {{ .Token }} variable.":mode==="signup"?"Create your TAPNEX account with your email. Phone is optional now and can be verified after signup.":"Sign in with your email address and password. You can verify your phone number from the dashboard."}</Text>
   {stage==="form"&&<View style={[ui.segment,{backgroundColor:c.surface2}]}>{(["login","signup"] as const).map(v=><Pressable key={v} onPress={()=>resetMode(v)} style={[ui.segmentItem,mode===v&&{backgroundColor:c.surface}]}><Text style={{color:mode===v?c.text:c.muted,fontWeight:"700"}}>{v==="login"?"Log in":"Create account"}</Text></Pressable>)}</View>}
   {stage==="form"&&mode==="signup"&&<Field c={c} label="FULL NAME" value={name} onChange={setName} placeholder="Your full legal name"/>}
-  {stage==="form"&&mode==="signup"&&<Field c={c} label="PHONE NUMBER · OPTIONAL" value={phone} onChange={setPhone} placeholder="+2348012345678" keyboard="phone-pad"/>}
+  {stage==="form"&&mode==="signup"&&<CountryPhoneInput c={c} label="PHONE NUMBER · OPTIONAL" value={phone} onChange={setPhone} country={phoneCountry} onCountryChange={setPhoneCountry}/>}
   {stage==="form"&&<Field c={c} label="EMAIL ADDRESS · REQUIRED" value={email} onChange={setEmail} placeholder="you@example.com" keyboard="email-address"/>}
   {stage==="form"&&<Field c={c} label="PASSWORD" value={password} onChange={setPassword} placeholder="At least 8 characters" secure/>}
   {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy||resendWait>0} style={{paddingVertical:12,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend email code"}</Text></Pressable><Text style={{color:c.muted,fontSize:10,lineHeight:16}}>If no code appears, check Spam/Promotions. A link-only confirmation template will not display a six-digit code.</Text></>}
@@ -114,20 +118,23 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
  </ScrollView></KeyboardAvoidingView>;
 }
 function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Session;c:any;onTheme:()=>void;theme:Theme;onSkip:()=>void}) {
- const [phone,setPhone]=useState((session.user.user_metadata?.phone_number as string)||session.user.phone||"");
+ const existingPhone=(session.user.user_metadata?.phone_number as string)||session.user.phone||"";
+ const parsedExisting=existingPhone?parsePhoneNumberFromString(existingPhone):undefined;
+ const [phone,setPhone]=useState(parsedExisting?.nationalNumber||"");
+ const [phoneCountry,setPhoneCountry]=useState((session.user.user_metadata?.phone_country as string)||parsedExisting?.country||"NG");
  const [code,setCode]=useState("");const [busy,setBusy]=useState(false);const [sent,setSent]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [resendWait,setResendWait]=useState(0);
  useEffect(()=>{if(resendWait<=0)return;const timer=setTimeout(()=>setResendWait(v=>Math.max(0,v-1)),1000);return()=>clearTimeout(timer);},[resendWait]);
  async function sendCode(){
   const clean=phone.trim();setError("");setMessage("");
   if(!/^\+[1-9]\d{7,14}$/.test(clean)){setError("Enter a valid international phone number, including + and country code.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.updateUser({phone:clean});if(error)throw error;setSent(true);setResendWait(60);setMessage("Supabase accepted the SMS request for "+clean+". Enter the code if it arrives.");}
+  try{const {error}=await supabase.auth.updateUser({phone:clean,data:{phone_country:phoneCountry,phone_number:clean}});if(error)throw error;setSent(true);setResendWait(60);setMessage("Supabase accepted the SMS request for "+clean+". Enter the code if it arrives.");}
   catch(e:any){setError(e?.message||"Unable to send the SMS code. Check that the SMS provider is configured.");}
   finally{setBusy(false);}
  }
  async function resendCode(){
   setError("");setMessage("");setBusy(true);
-  try{const {error}=await supabase.auth.resend({type:"phone_change",phone:phone.trim()});if(error)throw error;setResendWait(60);setMessage("Supabase accepted the new SMS request.");}
+  try{const {error}=await supabase.auth.resend({type:"phone_change",phone:parsePhoneNumberFromString(phone,phoneCountry)?.number||""});if(error)throw error;setResendWait(60);setMessage("Supabase accepted the new SMS request.");}
   catch(e:any){setError(e?.message||"Unable to resend the SMS code.");}
   finally{setBusy(false);}
  }
@@ -135,14 +142,14 @@ function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Sessi
   setError("");setMessage("");
   if(!/^\d{6}$/.test(code.trim())){setError("Enter the 6-digit SMS code.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.verifyOtp({phone:phone.trim(),token:code.trim(),type:"phone_change"});if(error)throw error;const {data:{user}}=await supabase.auth.getUser();if(user?.phone)await supabase.from("profiles").update({phone_e164:user.phone}).eq("id",user.id);setMessage("Phone verified. Opening your TAPNEX account…");}
+  try{const {error}=await supabase.auth.verifyOtp({phone:parsePhoneNumberFromString(phone,phoneCountry)?.number||"",token:code.trim(),type:"phone_change"});if(error)throw error;const {data:{user}}=await supabase.auth.getUser();if(user?.phone)await supabase.from("profiles").update({phone_e164:user.phone}).eq("id",user.id);setMessage("Phone verified. Opening your TAPNEX account…");}
   catch(e:any){setError(e?.message||"That phone code could not be verified.");}
   finally{setBusy(false);}
  }
  return <KeyboardAvoidingView style={{flex:1,backgroundColor:c.bg}} behavior={Platform.OS==="ios"?"padding":undefined}><ScrollView contentContainerStyle={{padding:24,paddingTop:56,maxWidth:520,width:"100%",alignSelf:"center"}} keyboardShouldPersistTaps="handled">
   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:52}}><Brand c={c}/><Pressable onPress={onTheme} style={[ui.iconButton,{backgroundColor:c.surface}]}>{theme==="dark"?<Sun color={c.text}/>:<Moon color={c.text}/>}</Pressable></View>
   <View style={[ui.logoMark,{backgroundColor:c.accentSoft}]}><Smartphone color={c.accent} size={27}/></View><Text style={[ui.eyebrow,{color:c.accent,marginTop:18}]}>SECOND VERIFICATION REQUIRED</Text><Text style={[ui.authTitle,{color:c.text}]}>Verify your phone</Text><Text style={[ui.body,{color:c.muted,marginBottom:24}]}>Add a verified mobile number to strengthen account security and receive important account alerts. You can return to your dashboard without completing this now.</Text>
-  <Field c={c} label="PHONE NUMBER · INTERNATIONAL FORMAT" value={phone} onChange={v=>{setPhone(v);setSent(false);setCode("");}} placeholder="+2348012345678" keyboard="phone-pad"/>
+  <CountryPhoneInput c={c} label="PHONE NUMBER" value={phone} onChange={v=>{setPhone(v);setSent(false);setCode("");}} country={phoneCountry} onCountryChange={v=>{setPhoneCountry(v);setSent(false);setCode("");}}/>
   {sent&&<Field c={c} label="6-DIGIT SMS CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
   {!sent?<Primary c={c} label={busy?"Sending code…":"Send phone verification code"} onPress={sendCode} disabled={busy}/>:<><Primary c={c} label={busy?"Verifying…":"Verify phone code"} onPress={verifyCode} disabled={busy}/><Pressable onPress={resendCode} disabled={busy||resendWait>0} style={{paddingVertical:14,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend SMS code"}</Text></Pressable></>}
