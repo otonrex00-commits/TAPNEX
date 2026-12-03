@@ -114,18 +114,19 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
 }
 function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Session;c:any;onTheme:()=>void;theme:Theme;onSkip:()=>void}) {
  const [phone,setPhone]=useState((session.user.user_metadata?.phone_number as string)||session.user.phone||"");
- const [code,setCode]=useState("");const [busy,setBusy]=useState(false);const [sent,setSent]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
+ const [code,setCode]=useState("");const [busy,setBusy]=useState(false);const [sent,setSent]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [resendWait,setResendWait]=useState(0);
+ useEffect(()=>{if(resendWait<=0)return;const timer=setTimeout(()=>setResendWait(v=>Math.max(0,v-1)),1000);return()=>clearTimeout(timer);},[resendWait]);
  async function sendCode(){
   const clean=phone.trim();setError("");setMessage("");
   if(!/^\+[1-9]\d{7,14}$/.test(clean)){setError("Enter a valid international phone number, including + and country code.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.updateUser({phone:clean});if(error)throw error;setSent(true);setMessage("A 6-digit SMS verification code has been sent to "+clean+".");}
+  try{const {error}=await supabase.auth.updateUser({phone:clean});if(error)throw error;setSent(true);setResendWait(60);setMessage("Supabase accepted the SMS request for "+clean+". Enter the code if it arrives.");}
   catch(e:any){setError(e?.message||"Unable to send the SMS code. Check that the SMS provider is configured.");}
   finally{setBusy(false);}
  }
  async function resendCode(){
   setError("");setMessage("");setBusy(true);
-  try{const {error}=await supabase.auth.resend({type:"phone_change",phone:phone.trim()});if(error)throw error;setMessage("A new phone verification code has been requested.");}
+  try{const {error}=await supabase.auth.resend({type:"phone_change",phone:phone.trim()});if(error)throw error;setResendWait(60);setMessage("Supabase accepted the new SMS request.");}
   catch(e:any){setError(e?.message||"Unable to resend the SMS code.");}
   finally{setBusy(false);}
  }
@@ -143,7 +144,7 @@ function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Sessi
   <Field c={c} label="PHONE NUMBER · INTERNATIONAL FORMAT" value={phone} onChange={v=>{setPhone(v);setSent(false);setCode("");}} placeholder="+2348012345678" keyboard="phone-pad"/>
   {sent&&<Field c={c} label="6-DIGIT SMS CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
-  {!sent?<Primary c={c} label={busy?"Sending code…":"Send phone verification code"} onPress={sendCode} disabled={busy}/>:<><Primary c={c} label={busy?"Verifying…":"Verify phone code"} onPress={verifyCode} disabled={busy}/><Pressable onPress={resendCode} disabled={busy} style={{paddingVertical:14}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Resend SMS code</Text></Pressable></>}
+  {!sent?<Primary c={c} label={busy?"Sending code…":"Send phone verification code"} onPress={sendCode} disabled={busy}/>:<><Primary c={c} label={busy?"Verifying…":"Verify phone code"} onPress={verifyCode} disabled={busy}/><Pressable onPress={resendCode} disabled={busy||resendWait>0} style={{paddingVertical:14,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend SMS code"}</Text></Pressable></>}
   <Pressable onPress={onSkip} style={{paddingVertical:16,alignItems:"center"}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Skip for now · Go to dashboard</Text></Pressable><Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:4,lineHeight:18}}>Codes are generated and checked by Supabase Auth and its configured SMS provider. Never share a verification code with anyone.</Text>
  </ScrollView></KeyboardAvoidingView>;
 }
