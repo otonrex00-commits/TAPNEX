@@ -1,0 +1,4 @@
+project_id = "hrockkdftrcxthmhifzd"
+
+[functions.tapnex-otp]
+verify_jwt = false
