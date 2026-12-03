@@ -125,8 +125,8 @@ function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Sessi
  const [code,setCode]=useState("");const [busy,setBusy]=useState(false);const [sent,setSent]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [resendWait,setResendWait]=useState(0);
  useEffect(()=>{if(resendWait<=0)return;const timer=setTimeout(()=>setResendWait(v=>Math.max(0,v-1)),1000);return()=>clearTimeout(timer);},[resendWait]);
  async function sendCode(){
-  const clean=phone.trim();setError("");setMessage("");
-  if(!/^\+[1-9]\d{7,14}$/.test(clean)){setError("Enter a valid international phone number, including + and country code.");return;}
+  const parsed=parsePhoneNumberFromString(phone,phoneCountry);const clean=parsed?.number||"";setError("");setMessage("");
+  if(!parsed||!parsed.isValid()){setError("Enter a valid phone number for the selected country.");return;}
   setBusy(true);
   try{const {error}=await supabase.auth.updateUser({phone:clean,data:{phone_country:phoneCountry,phone_number:clean}});if(error)throw error;setSent(true);setResendWait(60);setMessage("Supabase accepted the SMS request for "+clean+". Enter the code if it arrives.");}
   catch(e:any){setError(e?.message||"Unable to send the SMS code. Check that the SMS provider is configured.");}
