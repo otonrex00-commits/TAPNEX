@@ -50,7 +50,14 @@ function makeCode(): string {
   return String(random[0] % 1_000_000).padStart(6, "0");
 }
 
-function constantTimeEqual(a: string, b: string) {\n  if (a.length !== b.length) return false;\n  let difference = 0;\n  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return difference === 0;\n}\n\nasync function codeHash(id: string, destination: string, channel: Channel, purpose: Purpose, code: string) {
+function constantTimeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+}
+
+async function codeHash(id: string, destination: string, channel: Channel, purpose: Purpose, code: string) {
   const pepper = Deno.env.get("OTP_HMAC_SECRET");
   if (!pepper || pepper.length < 32) {
     throw new Error("OTP_HMAC_SECRET is not configured with at least 32 characters.");
