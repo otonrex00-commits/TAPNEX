@@ -1,6 +1,6 @@
 # TAPNEX OTP delivery setup
 
-The `tapnex-otp` Supabase Edge Function generates and verifies TAPNEX-owned six-digit codes. It stores only an HMAC-SHA256 hash, expires codes after five minutes, enforces a 60-second resend delay and a five-request-per-hour destination limit, and allows at most five verification attempts. Codes are single-use.
+The `tapnex-otp` Supabase Edge Function generates and verifies TAPNEX-owned six-digit codes. It stores only an HMAC-SHA256 hash, expires codes after five minutes, enforces a 60-second resend delay, a five-request-per-hour destination limit, and a 20-request-per-hour network limit, and allows at most five verification attempts. Codes are single-use.
 
 ## Required Edge Function secrets
 
