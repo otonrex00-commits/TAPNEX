@@ -260,14 +260,32 @@ Deno.serve(async (req: Request) => {
         }
         const phoneNumber = body.phone_number ? String(body.phone_number) : null;
         const phoneCountry = body.phone_country ? String(body.phone_country) : null;
+        const userMetadata = { full_name: fullName, phone_number: phoneNumber, phone_country: phoneCountry };
         const { data, error } = await admin.auth.admin.createUser({
           email,
           password,
           email_confirm: true,
-          user_metadata: { full_name: fullName, phone_number: phoneNumber, phone_country: phoneCountry },
+          user_metadata: userMetadata,
         });
-        if (error || !data.user) return json({ error: "Unable to create this account. The email may already be registered." }, 409);
-        return json({ ok: true, user_id: data.user.id, email: data.user.email });
+        if (data.user && !error) {
+          return json({ ok: true, user_id: data.user.id, email: data.user.email });
+        }
+
+        // A prior failed Supabase signup may have left an unconfirmed auth user.
+        // The newly verified TAPNEX email challenge proves control of that address.
+        const { data: listed, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        const existing = !listError ? listed.users.find((candidate) => candidate.email?.toLowerCase() === email) : null;
+        if (existing && !existing.email_confirmed_at) {
+          const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(existing.id, {
+            password,
+            email_confirm: true,
+            user_metadata: { ...existing.user_metadata, ...userMetadata },
+          });
+          if (!updateError && updated.user) {
+            return json({ ok: true, user_id: updated.user.id, email: updated.user.email, recovered_pending_signup: true });
+          }
+        }
+        return json({ error: "Unable to create this account. The email may already be registered." }, 409);
       }
 
       const { error: updateError } = await admin.auth.admin.updateUserById(user!.id, {
