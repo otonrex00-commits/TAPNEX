@@ -38,6 +38,8 @@ const features: {screen:Screen; icon:any; title:string; description:string; tag?
  {screen:"limits",icon:ShieldCheck,title:"Limits & controls",description:"Manage account and transaction controls",tag:"Preview"}
 ];
 const screenInfo:Record<Screen,{title:string;subtitle:string;icon:any;items:string[]}> = {
+ home:{title:"Home",subtitle:"Your TAPNEX dashboard.",icon:HomeIcon,items:[]},
+ phone:{title:"Verify your phone",subtitle:"Confirm your mobile number.",icon:Smartphone,items:[]},
  wallet:{title:"Your wallet",subtitle:"A clear view of your money across supported balances.",icon:Wallet,items:["NGN wallet balance","Available and pending balances","Add money and withdraw","Wallet statements and receipts"]},
  send:{title:"Send money",subtitle:"Choose a recipient and review every transfer before confirmation.",icon:ArrowUpRight,items:["TAPNEX-to-TAPNEX transfer","Bank account transfer","Saved beneficiaries","Transfer review and receipt"]},
  receive:{title:"Receive money",subtitle:"Share your TAPNEX identity or payment request.",icon:ArrowDownLeft,items:["Your TAPNEX ID","Personal receive QR","Request a payment","Payment confirmation"]},
