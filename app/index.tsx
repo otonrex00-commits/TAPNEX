@@ -13,7 +13,17 @@ type Mode = "personal" | "business";
 type Screen = "home" | "wallet" | "send" | "receive" | "add" | "withdraw" | "bank" | "nfc" | "qr" | "crypto" | "cards" | "activity" | "security" | "notifications" | "settings" | "profile" | "business" | "request" | "split" | "links" | "rewards" | "support" | "limits" | "language" | "verification" | "currencies" | "account" | "global" | "tiers" | "phone";
 const light = { bg:"#F4F6FB", surface:"#FFFFFF", surface2:"#F0F2F8", text:"#171B2C", muted:"#737B91", line:"#E3E7F0", accent:"#5265E8", accentSoft:"#E9ECFF", accentText:"#FFFFFF", success:"#16856B", warning:"#A46B13", danger:"#C24A59", shadow:"#D9DEEA" };
 const dark = { bg:"#10131D", surface:"#191E2B", surface2:"#22293A", text:"#F4F6FF", muted:"#9BA5BB", line:"#2B3448", accent:"#8290FF", accentSoft:"#293257", accentText:"#10131D", success:"#53C7A6", warning:"#E4B45F", danger:"#FF8794", shadow:"#080A10" };
-const fmt = (v:string) => v;
+const fmt = (v:string) => v;\nasync function callTapnexOtp(payload:any) {
+ const {data,error}=await supabase.functions.invoke("tapnex-otp",{body:payload});
+ if(error){
+  let detail:any=null;
+  try{detail=await (error as any).context?.json?.();}catch{}
+  throw new Error(detail?.error||error.message||"Verification service is unavailable.");
+ }
+ if(data?.error)throw new Error(data.error);
+ return data;
+}
+
 const features: {screen:Screen; icon:any; title:string; description:string; tag?:string}[] = [
  {screen:"nfc",icon:Nfc,title:"Tap to pay",description:"NFC payment experience with QR fallback",tag:"Preview"},
  {screen:"qr",icon:QrCode,title:"Scan or show QR",description:"Pay or receive using a secure payment code",tag:"Preview"},
@@ -74,11 +84,8 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   setBusy(true);
   try{
    if(mode==="signup"){
-    const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:name.trim(),phone_number:parsedPhone?.number||null,phone_country:phone.trim()?phoneCountry:null}}});
-    if(error)throw error;
-    if(data.user && data.user.identities?.length===0){setMode("login");setStage("form");setPassword("");setMessage("This email already has a TAPNEX account. Log in with your existing password instead of requesting another signup code.");return;}
-    if(data.session){await supabase.auth.signOut();throw new Error("Email confirmation is disabled in Supabase. Turn on Confirm email before allowing new accounts.");}
-    setStage("email_code");setResendWait(60);setMessage("TAPNEX requested your email confirmation. Check your inbox and spam folder. The Confirm signup email template must contain {{ .Token }} to show a six-digit code.");
+    await callTapnexOtp({action:"send",channel:"email",purpose:"signup",destination:email.trim().toLowerCase()});
+    setStage("email_code");setResendWait(60);setMessage("TAPNEX has requested your six-digit email code. It expires in 5 minutes.");
    }else{
     const {data,error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
     if(error)throw error;
@@ -89,15 +96,24 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
  }
  async function verifyEmail(){
   setError("");setMessage("");
-  if(!/^\d{6}$/.test(code.trim())){setError("Enter the 6-digit code sent to your email.");return;}
+  if(!/^\\d{6}$/.test(code.trim())){setError("Enter the 6-digit code sent to your email.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:"email"});if(error)throw error;setMessage("Email verified. Opening your TAPNEX dashboard…");}
-  catch(e:any){setError(e?.message||"That email code could not be verified.");}
+  try{
+   await callTapnexOtp({
+    action:"verify",channel:"email",purpose:"signup",destination:email.trim().toLowerCase(),
+    code:code.trim(),password,full_name:name.trim(),
+    phone_number:phone.trim()?parsePhoneNumberFromString(phone,phoneCountry)?.number:null,
+    phone_country:phone.trim()?phoneCountry:null
+   });
+   const {error:loginError}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
+   if(loginError){setMode("login");setStage("form");setPassword("");setMessage("Your email is verified and the account is created. Log in with your password.");return;}
+   setMessage("Email verified. Opening your TAPNEX account…");
+  }catch(e:any){setError(e?.message||"That email code could not be verified.");}
   finally{setBusy(false);}
  }
  async function resendEmail(){
   setError("");setMessage("");setBusy(true);
-  try{const {error}=await supabase.auth.resend({type:"signup",email:email.trim().toLowerCase()});if(error)throw error;setResendWait(60);setMessage("Supabase accepted the resend request. Check your inbox and spam folder.");}
+  try{await callTapnexOtp({action:"send",channel:"email",purpose:"signup",destination:email.trim().toLowerCase()});setResendWait(60);setMessage("A new TAPNEX email code has been requested.");}
   catch(e:any){setError(e?.message||"Unable to resend the email code.");}
   finally{setBusy(false);}
  }
@@ -105,16 +121,16 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:52}}><Brand c={c}/><Pressable onPress={onTheme} style={[ui.iconButton,{backgroundColor:c.surface}]}>{theme==="dark"?<Sun color={c.text}/>:<Moon color={c.text}/>}</Pressable></View>
   <View style={[ui.logoMark,{backgroundColor:c.accentSoft}]}><Wallet color={c.accent} size={27}/></View><Text style={[ui.eyebrow,{color:c.accent}]}>YOUR MONEY, CONNECTED</Text>
   <Text style={[ui.authTitle,{color:c.text}]}>{stage==="email_code"?"Verify your email":mode==="signup"?"A smarter way to move money.":"Welcome back."}</Text>
-  <Text style={[ui.body,{color:c.muted,marginBottom:26}]}>{stage==="email_code"?"Enter the six-digit code from your inbox. If the email contains only a link, the Supabase Confirm signup template still needs the {{ .Token }} variable.":mode==="signup"?"Create your TAPNEX account with your email. Phone is optional now and can be verified after signup.":"Sign in with your email address and password. You can verify your phone number from the dashboard."}</Text>
+  <Text style={[ui.body,{color:c.muted,marginBottom:26}]}>{stage==="email_code"?"Enter the six-digit code sent by TAPNEX. It is valid for 5 minutes.":mode==="signup"?"Create your TAPNEX account. We verify your email before creating the account.":"Sign in with your email address and password. You can verify your phone number from the dashboard."}</Text>
   {stage==="form"&&<View style={[ui.segment,{backgroundColor:c.surface2}]}>{(["login","signup"] as const).map(v=><Pressable key={v} onPress={()=>resetMode(v)} style={[ui.segmentItem,mode===v&&{backgroundColor:c.surface}]}><Text style={{color:mode===v?c.text:c.muted,fontWeight:"700"}}>{v==="login"?"Log in":"Create account"}</Text></Pressable>)}</View>}
   {stage==="form"&&mode==="signup"&&<Field c={c} label="FULL NAME" value={name} onChange={setName} placeholder="Your full legal name"/>}
   {stage==="form"&&mode==="signup"&&<CountryPhoneInput c={c} label="PHONE NUMBER · OPTIONAL" value={phone} onChange={setPhone} country={phoneCountry} onCountryChange={setPhoneCountry}/>}
   {stage==="form"&&<Field c={c} label="EMAIL ADDRESS · REQUIRED" value={email} onChange={setEmail} placeholder="you@example.com" keyboard="email-address"/>}
   {stage==="form"&&<Field c={c} label="PASSWORD" value={password} onChange={setPassword} placeholder="At least 8 characters" secure/>}
-  {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy||resendWait>0} style={{paddingVertical:12,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend email code"}</Text></Pressable><Text style={{color:c.muted,fontSize:10,lineHeight:16}}>If no code appears, check Spam/Promotions. A link-only confirmation template will not display a six-digit code.</Text></>}
+  {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy||resendWait>0} style={{paddingVertical:12,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend email code"}</Text></Pressable><Text style={{color:c.muted,fontSize:10,lineHeight:16}}>The code expires after 5 minutes. You can request another code after the resend timer.</Text></>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
   <Primary c={c} label={busy?"Please wait":stage==="email_code"?"Verify email code":mode==="signup"?"Create account":"Log in"} onPress={stage==="email_code"?verifyEmail:submit} disabled={busy}/>
-  <Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:22,lineHeight:18}}>Email verification is required. You may add your phone now or verify it later from the dashboard. Payment services remain in preview until regulated providers are connected.</Text>
+  <Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:22,lineHeight:18}}>Email verification is required. Phone verification can be completed from your dashboard. Payment services remain in preview until regulated providers are connected.</Text>
  </ScrollView></KeyboardAvoidingView>;
 }
 function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Session;c:any;onTheme:()=>void;theme:Theme;onSkip:()=>void}) {
@@ -122,38 +138,44 @@ function PhoneVerificationScreen({session,c,onTheme,theme,onSkip}:{session:Sessi
  const parsedExisting=existingPhone?parsePhoneNumberFromString(existingPhone):undefined;
  const [phone,setPhone]=useState(parsedExisting?.nationalNumber||"");
  const [phoneCountry,setPhoneCountry]=useState((session.user.user_metadata?.phone_country as string)||parsedExisting?.country||"NG");
+ const [channel,setChannel]=useState<"sms"|"whatsapp">("sms");
  const [code,setCode]=useState("");const [busy,setBusy]=useState(false);const [sent,setSent]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");const [resendWait,setResendWait]=useState(0);
  useEffect(()=>{if(resendWait<=0)return;const timer=setTimeout(()=>setResendWait(v=>Math.max(0,v-1)),1000);return()=>clearTimeout(timer);},[resendWait]);
+ const destination=()=>parsePhoneNumberFromString(phone,phoneCountry)?.number||"";
  async function sendCode(){
   const parsed=parsePhoneNumberFromString(phone,phoneCountry);const clean=parsed?.number||"";setError("");setMessage("");
   if(!parsed||!parsed.isValid()){setError("Enter a valid phone number for the selected country.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.updateUser({phone:clean,data:{phone_country:phoneCountry,phone_number:clean}});if(error)throw error;setSent(true);setResendWait(60);setMessage("Supabase accepted the SMS request for "+clean+". Enter the code if it arrives.");}
-  catch(e:any){setError(e?.message||"Unable to send the SMS code. Check that the SMS provider is configured.");}
+  try{await callTapnexOtp({action:"send",channel,purpose:"phone_verification",destination:clean,phone_country:phoneCountry});setSent(true);setResendWait(60);setMessage("TAPNEX requested your "+(channel==="sms"?"SMS":"WhatsApp")+" code. It expires in 5 minutes.");}
+  catch(e:any){setError(e?.message||"Unable to send the verification code. Check the delivery provider configuration.");}
   finally{setBusy(false);}
  }
  async function resendCode(){
   setError("");setMessage("");setBusy(true);
-  try{const {error}=await supabase.auth.resend({type:"phone_change",phone:parsePhoneNumberFromString(phone,phoneCountry)?.number||""});if(error)throw error;setResendWait(60);setMessage("Supabase accepted the new SMS request.");}
-  catch(e:any){setError(e?.message||"Unable to resend the SMS code.");}
+  try{await callTapnexOtp({action:"send",channel,purpose:"phone_verification",destination:destination(),phone_country:phoneCountry});setResendWait(60);setMessage("A new verification code has been requested.");}
+  catch(e:any){setError(e?.message||"Unable to resend the verification code.");}
   finally{setBusy(false);}
  }
  async function verifyCode(){
   setError("");setMessage("");
-  if(!/^\d{6}$/.test(code.trim())){setError("Enter the 6-digit SMS code.");return;}
+  if(!/^\\d{6}$/.test(code.trim())){setError("Enter the 6-digit verification code.");return;}
   setBusy(true);
-  try{const {error}=await supabase.auth.verifyOtp({phone:parsePhoneNumberFromString(phone,phoneCountry)?.number||"",token:code.trim(),type:"phone_change"});if(error)throw error;const {data:{user}}=await supabase.auth.getUser();if(user?.phone)await supabase.from("profiles").update({phone_e164:user.phone}).eq("id",user.id);setMessage("Phone verified. Opening your TAPNEX account…");}
-  catch(e:any){setError(e?.message||"That phone code could not be verified.");}
+  try{
+   await callTapnexOtp({action:"verify",channel,purpose:"phone_verification",destination:destination(),code:code.trim(),phone_country:phoneCountry});
+   await supabase.auth.refreshSession();
+   setMessage("Phone verified successfully.");
+  }catch(e:any){setError(e?.message||"That verification code could not be verified.");}
   finally{setBusy(false);}
  }
  return <KeyboardAvoidingView style={{flex:1,backgroundColor:c.bg}} behavior={Platform.OS==="ios"?"padding":undefined}><ScrollView contentContainerStyle={{padding:24,paddingTop:56,maxWidth:520,width:"100%",alignSelf:"center"}} keyboardShouldPersistTaps="handled">
   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:52}}><Brand c={c}/><Pressable onPress={onTheme} style={[ui.iconButton,{backgroundColor:c.surface}]}>{theme==="dark"?<Sun color={c.text}/>:<Moon color={c.text}/>}</Pressable></View>
-  <View style={[ui.logoMark,{backgroundColor:c.accentSoft}]}><Smartphone color={c.accent} size={27}/></View><Text style={[ui.eyebrow,{color:c.accent,marginTop:18}]}>SECOND VERIFICATION REQUIRED</Text><Text style={[ui.authTitle,{color:c.text}]}>Verify your phone</Text><Text style={[ui.body,{color:c.muted,marginBottom:24}]}>Add a verified mobile number to strengthen account security and receive important account alerts. You can return to your dashboard without completing this now.</Text>
+  <View style={[ui.logoMark,{backgroundColor:c.accentSoft}]}><Smartphone color={c.accent} size={27}/></View><Text style={[ui.eyebrow,{color:c.accent,marginTop:18}]}>SECOND VERIFICATION REQUIRED</Text><Text style={[ui.authTitle,{color:c.text}]}>Verify your phone</Text><Text style={[ui.body,{color:c.muted,marginBottom:24}]}>TAPNEX generates and checks your six-digit code. Choose SMS or WhatsApp for delivery.</Text>
   <CountryPhoneInput c={c} label="PHONE NUMBER" value={phone} onChange={v=>{setPhone(v);setSent(false);setCode("");}} country={phoneCountry} onCountryChange={v=>{setPhoneCountry(v);setSent(false);setCode("");}}/>
-  {sent&&<Field c={c} label="6-DIGIT SMS CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/>}
+  <Text style={[ui.fieldLabel,{color:c.muted,marginTop:3}]}>DELIVERY METHOD</Text><View style={[ui.segment,{backgroundColor:c.surface2}]}>{(["sms","whatsapp"] as const).map(v=><Pressable key={v} onPress={()=>{setChannel(v);setSent(false);setCode("");setError("");setMessage("");}} style={[ui.segmentItem,channel===v&&{backgroundColor:c.surface}]}><Text style={{color:channel===v?c.text:c.muted,fontWeight:"700"}}>{v==="sms"?"SMS":"WhatsApp"}</Text></Pressable>)}</View>
+  {sent&&<Field c={c} label="6-DIGIT VERIFICATION CODE" value={code} onChange={v=>setCode(v.replace(/\\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
-  {!sent?<Primary c={c} label={busy?"Sending code…":"Send phone verification code"} onPress={sendCode} disabled={busy}/>:<><Primary c={c} label={busy?"Verifying…":"Verify phone code"} onPress={verifyCode} disabled={busy}/><Pressable onPress={resendCode} disabled={busy||resendWait>0} style={{paddingVertical:14,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend SMS code"}</Text></Pressable></>}
-  <Pressable onPress={onSkip} style={{paddingVertical:16,alignItems:"center"}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Skip for now · Go to dashboard</Text></Pressable><Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:4,lineHeight:18}}>Codes are generated and checked by Supabase Auth and its configured SMS provider. Never share a verification code with anyone.</Text>
+  {!sent?<Primary c={c} label={busy?"Sending code…":"Send verification code"} onPress={sendCode} disabled={busy}/>:<><Primary c={c} label={busy?"Verifying…":"Verify phone code"} onPress={verifyCode} disabled={busy}/><Pressable onPress={resendCode} disabled={busy||resendWait>0} style={{paddingVertical:14,opacity:busy||resendWait>0?0.5:1}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>{resendWait>0?"Resend available in "+resendWait+"s":"Resend code"}</Text></Pressable></>}
+  <Pressable onPress={onSkip} style={{paddingVertical:16,alignItems:"center"}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Skip for now · Go to dashboard</Text></Pressable><Text style={{color:c.muted,fontSize:11,textAlign:"center",marginTop:4,lineHeight:18}}>Never share a verification code with anyone. Your code expires in 5 minutes and can only be used once.</Text>
  </ScrollView></KeyboardAvoidingView>;
 }
 function Brand({c}:{c:any}){return <View><Text style={{fontSize:27,fontWeight:"900",letterSpacing:1.2,color:c.text}}>TAPNEX</Text><Text style={{fontSize:9,fontWeight:"800",letterSpacing:2,color:c.muted,marginTop:3}}>ONE TAP. MONEY MOVES.</Text></View>}
