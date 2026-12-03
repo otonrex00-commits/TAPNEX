@@ -165,6 +165,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "send") {
+      const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const requestIp = req.headers.get("cf-connecting-ip");
+      if (requestIp) {
+        const { count: ipCount } = await admin.from("tapnex_otp_challenges")
+          .select("id", { count: "exact", head: true })
+          .eq("request_ip", requestIp)
+          .gte("created_at", hourAgo);
+        if ((ipCount ?? 0) >= 20) return json({ error: "Too many verification requests from this network. Try again later." }, 429);
+      }
       const { data: recent } = await admin.from("tapnex_otp_challenges")
         .select("created_at")
         .eq("destination", destination)
@@ -177,7 +186,6 @@ Deno.serve(async (req: Request) => {
         const elapsed = Date.now() - new Date(recent.created_at).getTime();
         if (elapsed < 60_000) return json({ error: "Please wait before requesting another code.", retry_after: Math.ceil((60_000 - elapsed) / 1000) }, 429);
       }
-      const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
       const { count } = await admin.from("tapnex_otp_challenges")
         .select("id", { count: "exact", head: true })
         .eq("destination", destination)
@@ -200,7 +208,7 @@ Deno.serve(async (req: Request) => {
       const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       const { error: insertError } = await admin.from("tapnex_otp_challenges").insert({
         id, destination, channel, purpose, user_id: user?.id ?? null,
-        code_hash: hash, expires_at: expiresAt,
+        code_hash: hash, expires_at: expiresAt, request_ip: requestIp,
       });
       if (insertError) throw new Error("Unable to create a verification challenge.");
       try {
@@ -229,12 +237,11 @@ Deno.serve(async (req: Request) => {
 
       const candidate = await codeHash(challenge.id, destination, channel, purpose, code);
       if (!constantTimeEqual(candidate, challenge.code_hash)) {
-        const nextAttempts = challenge.attempt_count + 1;
-        await admin.from("tapnex_otp_challenges").update({
-          attempt_count: nextAttempts,
-          ...(nextAttempts >= 5 ? { consumed_at: new Date().toISOString() } : {}),
-        }).eq("id", challenge.id).is("consumed_at", null).lt("attempt_count", 5);
-        return json({ error: nextAttempts >= 5 ? "Too many incorrect codes. Request a new one." : "That code is incorrect." }, 400);
+        const { data: nextAttempts, error: attemptError } = await admin.rpc("tapnex_increment_otp_attempt", {
+          p_challenge_id: challenge.id,
+        });
+        if (attemptError) return json({ error: "Unable to record the verification attempt." }, 500);
+        return json({ error: (nextAttempts ?? 5) >= 5 ? "Too many incorrect codes. Request a new one." : "That code is incorrect." }, 400);
       }
 
       const { data: consumed, error: consumeError } = await admin.from("tapnex_otp_challenges")
