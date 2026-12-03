@@ -66,7 +66,6 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   if(!email.trim()||!password){setError("Enter your email and password.");return;}
   if(password.length<8){setError("Use at least 8 characters for your password.");return;}
   if(mode==="signup"&&!name.trim()){setError("Enter your full name.");return;}
-  if(mode==="signup"&&!/^\+[1-9]\d{7,14}$/.test(phone.trim())){setError("Enter a valid phone number with its country code, e.g. +2348012345678.");return;}
   setBusy(true);
   try{
    if(mode==="signup"){
@@ -104,7 +103,6 @@ function AuthScreen({c,onTheme,theme}:{c:any;onTheme:()=>void;theme:Theme}) {
   {stage==="form"&&<View style={[ui.segment,{backgroundColor:c.surface2}]}>{(["login","signup"] as const).map(v=><Pressable key={v} onPress={()=>resetMode(v)} style={[ui.segmentItem,mode===v&&{backgroundColor:c.surface}]}><Text style={{color:mode===v?c.text:c.muted,fontWeight:"700"}}>{v==="login"?"Log in":"Create account"}</Text></Pressable>)}</View>}
   {stage==="form"&&mode==="signup"&&<Field c={c} label="FULL NAME" value={name} onChange={setName} placeholder="Your full legal name"/>}
   {stage==="form"&&<Field c={c} label="EMAIL ADDRESS · REQUIRED" value={email} onChange={setEmail} placeholder="you@example.com" keyboard="email-address"/>}
-  {stage==="form"&&mode==="signup"&&<Field c={c} label="PHONE NUMBER · REQUIRED" value={phone} onChange={setPhone} placeholder="+2348012345678" keyboard="phone-pad"/>}
   {stage==="form"&&<Field c={c} label="PASSWORD" value={password} onChange={setPassword} placeholder="At least 8 characters" secure/>}
   {stage==="email_code"&&<><Field c={c} label="6-DIGIT EMAIL CODE" value={code} onChange={v=>setCode(v.replace(/\D/g,"").slice(0,6))} placeholder="000000" keyboard="numeric"/><Pressable onPress={resendEmail} disabled={busy} style={{paddingVertical:12}}><Text style={{color:c.accent,fontWeight:"800",fontSize:12}}>Resend email code</Text></Pressable></>}
   {!!error&&<Notice c={c} text={error} danger/>}{!!message&&<Notice c={c} text={message}/>}
